@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>贪吃蛇</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css">
+  <style>
+    body { background: radial-gradient(circle at top, #1e293b, #020617 70%); }
+    canvas { image-rendering: pixelated; }
+  </style>
+</head>
+<body class="min-h-screen text-slate-100 flex items-center justify-center p-4">
+  <div class="w-full max-w-4xl grid gap-4 md:grid-cols-[260px_1fr]">
+    <aside class="rounded-2xl border border-slate-700 bg-slate-900/70 backdrop-blur p-5">
+      <h1 class="text-2xl font-bold mb-1">贪吃蛇</h1>
+      <p class="text-sm text-slate-400 mb-4">由 Python 版逻辑迁移为单文件 HTML</p>
+
+      <div class="space-y-2 text-sm text-slate-300 mb-4">
+        <div class="flex justify-between"><span>分数</span><span id="score">0</span></div>
+        <div class="flex justify-between"><span>速度</span><span id="speed">120ms</span></div>
+        <div class="flex justify-between"><span>状态</span><span id="state">进行中</span></div>
+      </div>
+
+      <div class="bg-slate-800/70 rounded-xl p-3 text-sm text-slate-300 leading-6 mb-4">
+        <div class="font-semibold text-slate-100 mb-1">操作</div>
+        <div>方向键 / WASD：移动</div>
+        <div>R：失败后重开</div>
+      </div>
+
+      <button id="restartBtn" class="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 transition">
+        <i class="fa fa-refresh mr-2"></i>重新开始
+      </button>
+    </aside>
+
+    <main class="rounded-2xl border border-slate-700 bg-slate-900/50 backdrop-blur p-3">
+      <div class="relative rounded-xl overflow-hidden border border-slate-700 bg-[#111]">
+        <canvas id="game" width="600" height="400" class="w-full h-auto block"></canvas>
+        <div id="overlay" class="hidden absolute inset-0 bg-slate-950/70 items-center justify-center">
+          <div class="text-center px-6">
+            <p class="text-3xl font-black mb-2">游戏结束</p>
+            <p id="finalScore" class="text-slate-300 mb-4">最终分数: 0</p>
+            <p class="text-slate-400 text-sm">按 R 或点击左侧按钮重新开始</p>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const CELL_SIZE = 20;
+    const GRID_WIDTH = 30;
+    const GRID_HEIGHT = 20;
+    const WIDTH = CELL_SIZE * GRID_WIDTH;
+    const HEIGHT = CELL_SIZE * GRID_HEIGHT;
+    const INITIAL_SPEED = 120;
+
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const speedEl = document.getElementById('speed');
+    const stateEl = document.getElementById('state');
+    const overlay = document.getElementById('overlay');
+    const finalScore = document.getElementById('finalScore');
+    const restartBtn = document.getElementById('restartBtn');
+
+    const game = {
+      running: true,
+      score: 0,
+      speed: INITIAL_SPEED,
+      snake: [],
+      direction: { x: 1, y: 0 },
+      nextDirection: { x: 1, y: 0 },
+      food: { x: 0, y: 0 },
+      timer: null
+    };
+
+    function randomFood() {
+      while (true) {
+        const pos = {
+          x: Math.floor(Math.random() * GRID_WIDTH),
+          y: Math.floor(Math.random() * GRID_HEIGHT)
+        };
+        const inSnake = game.snake.some((s) => s.x === pos.x && s.y === pos.y);
+        if (!inSnake) return pos;
+      }
+    }
+
+    function resetGame() {
+      if (game.timer) {
+        clearTimeout(game.timer);
+      }
+
+      game.running = true;
+      game.score = 0;
+      game.speed = INITIAL_SPEED;
+      const cx = Math.floor(GRID_WIDTH / 2);
+      const cy = Math.floor(GRID_HEIGHT / 2);
+      game.snake = [
+        { x: cx, y: cy },
+        { x: cx - 1, y: cy },
+        { x: cx - 2, y: cy }
+      ];
+      game.direction = { x: 1, y: 0 };
+      game.nextDirection = { x: 1, y: 0 };
+      game.food = randomFood();
+
+      overlay.classList.add('hidden');
+      overlay.classList.remove('flex');
+      updateHud();
+      draw();
+      loop();
+    }
+
+    function updateHud() {
+      scoreEl.textContent = String(game.score);
+      speedEl.textContent = `${game.speed}ms`;
+      stateEl.textContent = game.running ? '进行中' : '已结束';
+    }
+
+    function drawCell(x, y, color) {
+      const x1 = x * CELL_SIZE;
+      const y1 = y * CELL_SIZE;
+      ctx.fillStyle = color;
+      ctx.fillRect(x1, y1, CELL_SIZE, CELL_SIZE);
+      ctx.strokeStyle = '#1e1e1e';
+      ctx.strokeRect(x1, y1, CELL_SIZE, CELL_SIZE);
+    }
+
+    function drawBoard() {
+      ctx.fillStyle = '#111';
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    }
+
+    function draw() {
+      drawBoard();
+      drawCell(game.food.x, game.food.y, '#ef4444');
+      game.snake.forEach((part, i) => {
+        drawCell(part.x, part.y, i === 0 ? '#22c55e' : '#16a34a');
+      });
+    }
+
+    function gameOver() {
+      game.running = false;
+      updateHud();
+      finalScore.textContent = `最终分数: ${game.score}`;
+      overlay.classList.remove('hidden');
+      overlay.classList.add('flex');
+    }
+
+    function loop() {
+      if (!game.running) return;
+
+      game.direction = { ...game.nextDirection };
+      const head = game.snake[0];
+      const newHead = {
+        x: head.x + game.direction.x,
+        y: head.y + game.direction.y
+      };
+
+      const hitWall = newHead.x < 0 || newHead.x >= GRID_WIDTH || newHead.y < 0 || newHead.y >= GRID_HEIGHT;
+      const hitSelf = game.snake.some((part) => part.x === newHead.x && part.y === newHead.y);
+
+      if (hitWall || hitSelf) {
+        gameOver();
+        return;
+      }
+
+      game.snake.unshift(newHead);
+
+      if (newHead.x === game.food.x && newHead.y === game.food.y) {
+        game.score += 1;
+        game.food = randomFood();
+        if (game.speed > 60) {
+          game.speed -= 2;
+        }
+      } else {
+        game.snake.pop();
+      }
+
+      updateHud();
+      draw();
+      game.timer = setTimeout(loop, game.speed);
+    }
+
+    function setDirection(dx, dy) {
+      if (!game.running) return;
+      if (dx === -game.direction.x && dy === -game.direction.y) return;
+      game.nextDirection = { x: dx, y: dy };
+    }
+
+    window.addEventListener('keydown', (event) => {
+      const key = event.key.toLowerCase();
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd', 'r'].includes(key)) {
+        event.preventDefault();
+      }
+
+      if (!game.running && key === 'r') {
+        resetGame();
+        return;
+      }
+
+      if (key === 'arrowup' || key === 'w') setDirection(0, -1);
+      if (key === 'arrowdown' || key === 's') setDirection(0, 1);
+      if (key === 'arrowleft' || key === 'a') setDirection(-1, 0);
+      if (key === 'arrowright' || key === 'd') setDirection(1, 0);
+    });
+
+    restartBtn.addEventListener('click', resetGame);
+
+    resetGame();
+  </script>
+</body>
+</html>
